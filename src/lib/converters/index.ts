@@ -20,13 +20,24 @@ export async function convertFile(
   const from = normalizeExt(file.name);
   const to = normalizeExt(targetFormat);
 
+  if (!from) {
+    throw new Error("Could not determine source file format.");
+  }
+  if (!to) {
+    throw new Error("Could not determine target format.");
+  }
+
   const isPureVideoSource =
     FORMAT_CATEGORIES.video.inputs.includes(from) &&
     !FORMAT_CATEGORIES.image.inputs.includes(from);
 
   const category = isPureVideoSource
     ? "video"
-    : (detectCategory(from) ?? detectCategory(to) ?? "image");
+    : (detectCategory(from) ?? detectCategory(to));
+
+  if (!category) {
+    throw new Error(`Unsupported file format: .${from}`);
+  }
 
   switch (category) {
     case "image":
