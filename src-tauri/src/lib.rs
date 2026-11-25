@@ -1,9 +1,11 @@
 mod commands;
 mod formats;
+mod registry;
 
 use commands::{
     exit_app, get_launch_request, parse_launch_args, read_file_bytes, save_converted_file, AppState,
 };
+use registry::register_shift_context_menu;
 use std::sync::Mutex;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -13,6 +15,13 @@ pub fn run() {
     tauri::Builder::default()
         .manage(AppState {
             launch_request: Mutex::new(launch_request),
+        })
+        .setup(|_app| {
+            #[cfg(windows)]
+            if let Err(error) = register_shift_context_menu() {
+                eprintln!("Unable to register Shift context menu: {error}");
+            }
+            Ok(())
         })
         .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![

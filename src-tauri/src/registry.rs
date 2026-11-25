@@ -1,0 +1,41 @@
+use crate::formats::CATEGORIES;
+
+#[cfg(windows)]
+pub fn register_shift_context_menu() -> std::io::Result<()> {
+    use winreg::enums::HKEY_CURRENT_USER;
+    use winreg::RegKey;
+
+    const ROOT: &str = "Software\\Classes";
+
+    let exe_path = std::env::current_exe()?;
+    let exe = exe_path.to_string_lossy();
+    let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+
+    for (_, extensions, cat_formats) in CATEGORIES {
+        for extension in extensions {
+            let ext_key = format!("Shift.ContextMenu.Ext{extension}");
+            let shell_path = format!("{ROOT}\\{ext_key}\\shell");
+            let shell = hkcu.create_subkey(&shell_path)?.0;
+
+            for format in cat_formats {
+                let verb = shell.create_subkey(format)?.0;
+                verb.set_value("MUIVerb", format)?;
+                let cmd = verb.create_subkey("command")?.0;
+                cmd.set_value("", &format!("\"{exe}\" --convert {format} \"%1\""))?;
+            }
+
+            let menu_path =
+                format!("{ROOT}\\SystemFileAssociations\\{extension}\\shell\\Shift");
+            let menu = hkcu.create_subkey(&menu_path)?.0;
+            menu.set_value("MUIVerb", &"Shift")?;
+            menu.set_value("ExtendedSubCommandsKey", &ext_key.as_str())?;
+        }
+    }
+
+    Ok(())
+}
+
+#[cfg(not(windows))]
+pub fn register_shift_context_menu() -> std::io::Result<()> {
+    Ok(())
+}
