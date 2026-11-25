@@ -13,12 +13,21 @@ export interface FinishedWorkerResponse extends WorkerResponseBase {
   zip?: boolean;
 }
 
-export async function fetchWasm(url: string, label: string): Promise<ArrayBuffer> {
-  const res = await fetch(url);
-  if (!res.ok) {
-    throw new Error(`Failed to fetch ${label} WASM: ${res.statusText}`);
+const wasmCache = new Map<string, Promise<ArrayBuffer>>();
+
+export function fetchCachedWasm(url: string, label: string): Promise<ArrayBuffer> {
+  let pending = wasmCache.get(url);
+  if (!pending) {
+    pending = fetch(url).then((res) => {
+      if (!res.ok) {
+        wasmCache.delete(url);
+        throw new Error(`Failed to fetch ${label} WASM: ${res.statusText}`);
+      }
+      return res.arrayBuffer();
+    });
+    wasmCache.set(url, pending);
   }
-  return res.arrayBuffer();
+  return pending;
 }
 
 export function waitForWorkerMessage<TRes extends WorkerResponseBase>(
@@ -60,7 +69,7 @@ export async function runWasmWorker(
       progress: 15,
       message: `Loading ${config.label} WASM...`,
     });
-    const wasm = await fetchWasm(config.wasmUrl, config.label);
+    const wasm = await fetchCachedWasm(config.wasmUrl, config.label);
     worker.postMessage({ id, type: "load", wasm });
     await waitForWorkerMessage(worker, id, "loaded");
   }
