@@ -132,46 +132,57 @@ export async function convertMedia(
   const inputName = `input.${from}`;
   const outputName = `output.${to}`;
 
-  const inputData = new Uint8Array(await file.arrayBuffer());
-  await ffmpeg.writeFile(inputName, inputData);
+  try {
+    const inputData = new Uint8Array(await file.arrayBuffer());
+    await ffmpeg.writeFile(inputName, inputData);
 
-  onProgress?.({
-    phase: "converting",
-    progress: 15,
-    message: `Converting ${from.toUpperCase()} to ${to.toUpperCase()}...`,
-  });
+    onProgress?.({
+      phase: "converting",
+      progress: 15,
+      message: `Converting ${from.toUpperCase()} to ${to.toUpperCase()}...`,
+    });
 
-  const args: string[] = ["-i", inputName];
+    const args: string[] = ["-i", inputName];
 
-  if (codecs.video !== "copy" && codecs.video !== "none") {
-    args.push("-c:v", codecs.video);
-    if (codecs.video === "libx264") {
-      args.push("-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p");
-    } else if (codecs.video === "libvpx") {
-      args.push("-b:v", "1M");
+    if (codecs.video !== "copy" && codecs.video !== "none") {
+      args.push("-c:v", codecs.video);
+      if (codecs.video === "libx264") {
+        args.push("-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p");
+      } else if (codecs.video === "libvpx") {
+        args.push("-b:v", "1M");
+      }
     }
-  }
-  if (codecs.audio !== "copy" && codecs.audio !== "none") {
-    args.push("-c:a", codecs.audio);
-  }
+    if (codecs.audio !== "copy" && codecs.audio !== "none") {
+      args.push("-c:a", codecs.audio);
+    }
 
-  args.push("-y", outputName);
+    args.push("-y", outputName);
 
-  const exitCode = await ffmpeg.exec(args);
-  if (exitCode !== 0) {
-    const tail = logs.slice(-8).join("
+    const exitCode = await ffmpeg.exec(args);
+    if (exitCode !== 0) {
+      const tail = logs.slice(-8).join("
 ");
-    throw new Error(`FFmpeg failed (exit ${exitCode}):
-${tail}`);
-  }
+      throw new Error(`FFmpeg failed (exit ${exitCode}):\n${tail}`);
+    }
 
-  const outData = await ffmpeg.readFile(outputName);
-  if (!(outData instanceof Uint8Array)) {
-    throw new Error("FFmpeg returned unexpected text output");
-  }
+    const outData = await ffmpeg.readFile(outputName);
+    if (!(outData instanceof Uint8Array)) {
+      throw new Error("FFmpeg returned unexpected text output");
+    }
 
-  return {
-    data: outData,
-    extension: to,
-  };
+    return {
+      data: outData,
+      extension: to,
+    };
+  } finally {
+    try {
+      await ffmpeg.deleteFile(inputName);
+    } catch {
+    }
+    try {
+      await ffmpeg.deleteFile(outputName);
+    } catch {
+    }
+    ffmpeg.terminate();
+  }
 }
