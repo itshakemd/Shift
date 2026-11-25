@@ -4,6 +4,7 @@ import { convertMedia } from "./media-converter";
 import { convertMidiOrSoundFont } from "./midi-converter";
 import {
   detectCategory,
+  FORMAT_CATEGORIES,
   normalizeExt,
   type ConversionProgress,
   type ConversionResult,
@@ -18,7 +19,14 @@ export async function convertFile(
 ): Promise<ConversionResult> {
   const from = normalizeExt(file.name);
   const to = normalizeExt(targetFormat);
-  const category = detectCategory(from) ?? detectCategory(to) ?? "image";
+
+  const isPureVideoSource =
+    FORMAT_CATEGORIES.video.inputs.includes(from) &&
+    !FORMAT_CATEGORIES.image.inputs.includes(from);
+
+  const category = isPureVideoSource
+    ? "video"
+    : (detectCategory(from) ?? detectCategory(to) ?? "image");
 
   switch (category) {
     case "image":
