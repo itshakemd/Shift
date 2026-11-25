@@ -33,16 +33,28 @@ export function fetchCachedWasm(url: string, label: string): Promise<ArrayBuffer
 export function waitForWorkerMessage<TRes extends WorkerResponseBase>(
   worker: Worker,
   id: string,
+  label: string,
   expectedType?: TRes["type"],
 ): Promise<TRes> {
-  return new Promise((resolve) => {
-    worker.addEventListener("message", (e: MessageEvent<TRes>) => {
+  return new Promise((resolve, reject) => {
+    const onMessage = (e: MessageEvent<TRes>) => {
       const data = e.data;
       if (data.id !== id) return;
+      if (data.type === "error") {
+        reject(new Error(data.error || `${label} worker error`));
+        return;
+      }
       if (!expectedType || data.type === expectedType) {
         resolve(data);
       }
-    });
+    };
+
+    const onError = (e: ErrorEvent) => {
+      reject(new Error(e.message || `${label} worker error`));
+    };
+
+    worker.addEventListener("message", onMessage);
+    worker.addEventListener("error", onError);
   });
 }
 
@@ -71,7 +83,7 @@ export async function runWasmWorker(
     });
     const wasm = await fetchCachedWasm(config.wasmUrl, config.label);
     worker.postMessage({ id, type: "load", wasm });
-    await waitForWorkerMessage(worker, id, "loaded");
+    await waitForWorkerMessage(worker, id, config.label, "loaded");
   }
 
   onProgress?.({
@@ -84,8 +96,13 @@ export async function runWasmWorker(
   const res = await waitForWorkerMessage<FinishedWorkerResponse>(
     worker,
     id,
+    config.label,
     "finished",
   );
+
+  if (res.type !== "finished") {
+    throw new Error(`Unexpected response from ${config.label} worker`);
+  }
 
   return {
     data: res.output,
