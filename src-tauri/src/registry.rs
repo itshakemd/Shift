@@ -1,4 +1,4 @@
-use crate::formats::CATEGORIES;
+use crate::formats::{ext_targets, CATEGORIES};
 
 #[cfg(windows)]
 pub fn register_shift_context_menu() -> std::io::Result<()> {
@@ -11,13 +11,28 @@ pub fn register_shift_context_menu() -> std::io::Result<()> {
     let exe = exe_path.to_string_lossy();
     let hkcu = RegKey::predef(HKEY_CURRENT_USER);
 
+    for category in ["Video", "Image", "Audio", "Document", "MIDI", "SoundFont"] {
+        let _ = hkcu.delete_subkey_all(format!(
+            "{ROOT}\\Shift.ContextMenu.Formats.{category}"
+        ));
+    }
+    for (_, extensions, _) in CATEGORIES {
+        for extension in extensions {
+            let _ = hkcu.delete_subkey_all(format!(
+                "{ROOT}\\Shift.ContextMenu.Ext{extension}"
+            ));
+        }
+    }
+
     for (_, extensions, cat_formats) in CATEGORIES {
         for extension in extensions {
             let ext_key = format!("Shift.ContextMenu.Ext{extension}");
             let shell_path = format!("{ROOT}\\{ext_key}\\shell");
             let shell = hkcu.create_subkey(&shell_path)?.0;
 
-            for format in cat_formats {
+            let targets: &[&str] = ext_targets(extension).unwrap_or(cat_formats);
+
+            for format in targets {
                 let verb = shell.create_subkey(format)?.0;
                 verb.set_value("MUIVerb", format)?;
                 let cmd = verb.create_subkey("command")?.0;
