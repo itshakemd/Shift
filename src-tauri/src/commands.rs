@@ -1,5 +1,5 @@
 use serde::Serialize;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use tauri::{ipc::Response, State};
 
@@ -28,6 +28,30 @@ pub fn parse_launch_args() -> Option<LaunchConversionRequest> {
     })
 }
 
+fn unique_output_path(source_path: &str, target_ext: &str) -> PathBuf {
+    let source = Path::new(source_path);
+    let parent = source.parent().unwrap_or_else(|| Path::new("."));
+    let stem = source
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("converted");
+    let ext = target_ext.trim_start_matches('.').to_lowercase();
+
+    let candidate = parent.join(format!("{stem}.{ext}"));
+    if !candidate.exists() && candidate != source {
+        return candidate;
+    }
+
+    let mut counter = 1u32;
+    loop {
+        let numbered = parent.join(format!("{stem} ({counter}).{ext}"));
+        if !numbered.exists() {
+            return numbered;
+        }
+        counter += 1;
+    }
+}
+
 #[tauri::command]
 pub fn get_launch_request(state: State<'_, AppState>) -> Option<LaunchConversionRequest> {
     state.launch_request.lock().ok()?.take()
@@ -41,14 +65,7 @@ pub fn read_file_bytes(path: String) -> Response {
 
 #[tauri::command]
 pub fn save_converted_file(source_path: String, target_ext: String, data: Vec<u8>) -> String {
-    let source = Path::new(&source_path);
-    let parent = source.parent().unwrap_or_else(|| Path::new("."));
-    let stem = source
-        .file_stem()
-        .and_then(|s| s.to_str())
-        .unwrap_or("converted");
-    let ext = target_ext.trim_start_matches('.').to_lowercase();
-    let out_path = parent.join(format!("{stem}.{ext}"));
+    let out_path = unique_output_path(&source_path, &target_ext);
     let _ = std::fs::write(&out_path, &data);
     out_path.to_string_lossy().to_string()
 }
