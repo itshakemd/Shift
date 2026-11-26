@@ -155,6 +155,11 @@ export async function convertMedia(
     if (codecs.audio !== "copy" && codecs.audio !== "none") {
       args.push("-c:a", codecs.audio);
     }
+    if (to === "mp3") {
+      args.push("-b:a", "192k");
+    } else if (to === "aac" || to === "m4a") {
+      args.push("-b:a", "192k");
+    }
 
     args.push("-y", outputName);
 
