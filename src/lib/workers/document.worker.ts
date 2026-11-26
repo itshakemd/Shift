@@ -1,3 +1,4 @@
+import { makeZip } from "client-zip";
 import type { PandocInstance } from "pandoc-wasm/core";
 import { createPandocInstance } from "pandoc-wasm/core";
 
@@ -84,6 +85,25 @@ function formatToPandocName(ext: string, direction: "reader" | "writer"): string
   }
 }
 
+async function readToEnd(
+  reader: ReadableStreamDefaultReader<Uint8Array>,
+): Promise<Uint8Array> {
+  const chunks: Uint8Array[] = [];
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    if (value) chunks.push(value);
+  }
+  const total = chunks.reduce((acc, c) => acc + c.length, 0);
+  const result = new Uint8Array(total);
+  let offset = 0;
+  for (const c of chunks) {
+    result.set(c, offset);
+    offset += c.length;
+  }
+  return result;
+}
+
 async function handleMessage(
   message: PandocWorkerRequest,
 ): Promise<PandocWorkerResponse> {
@@ -106,6 +126,7 @@ async function handleMessage(
         to: formatToPandocName(to, "writer"),
         "input-files": [message.file.name],
         "output-file": outName,
+        "extract-media": ".",
       };
 
       const result = await instance.convert(options, null, {
@@ -113,6 +134,21 @@ async function handleMessage(
       });
 
       const outputFile = result.files[outName];
+      const mediaEntries = Object.entries(result.mediaFiles);
+      if (mediaEntries.length > 0) {
+        const files: File[] = [new File([outputFile], outName)];
+        for (const [name, blob] of mediaEntries) {
+          files.push(new File([blob], name));
+        }
+        const zip = makeZip(files);
+        return {
+          id: message.id,
+          type: "finished",
+          output: await readToEnd(zip.getReader()),
+          zip: true,
+        };
+      }
+
       return {
         id: message.id,
         type: "finished",
