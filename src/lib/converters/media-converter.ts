@@ -2,7 +2,7 @@ import ffmpegCoreURL from "@ffmpeg/core?url";
 import ffmpegWasmURL from "@ffmpeg/core/wasm?url";
 import { FFmpeg } from "@ffmpeg/ffmpeg";
 import type { ConversionProgress, ConversionResult } from "./types";
-import { normalizeExt } from "./types";
+import { FORMAT_CATEGORIES, normalizeExt } from "./types";
 
 const coreURL = new URL(ffmpegCoreURL, import.meta.url).href;
 const wasmURL = new URL(ffmpegWasmURL, import.meta.url).href;
@@ -103,6 +103,7 @@ export async function convertMedia(
 ): Promise<ConversionResult> {
   const from = normalizeExt(file.name);
   const to = normalizeExt(targetFormat);
+  const isAudioTarget = FORMAT_CATEGORIES.audio.targets.includes(to);
   const codecs = getCodecs(to);
 
   const ffmpeg = new FFmpeg();
@@ -144,21 +145,28 @@ export async function convertMedia(
 
     const args: string[] = ["-i", inputName];
 
-    if (codecs.video !== "copy" && codecs.video !== "none") {
-      args.push("-c:v", codecs.video);
-      if (codecs.video === "libx264") {
-        args.push("-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p");
-      } else if (codecs.video === "libvpx") {
-        args.push("-b:v", "1M");
+    if (isAudioTarget) {
+      args.push("-vn");
+      if (codecs.audio !== "copy") {
+        args.push("-c:a", codecs.audio);
       }
-    }
-    if (codecs.audio !== "copy" && codecs.audio !== "none") {
-      args.push("-c:a", codecs.audio);
-    }
-    if (to === "mp3") {
-      args.push("-b:a", "192k");
-    } else if (to === "aac" || to === "m4a") {
-      args.push("-b:a", "192k");
+      if (to === "mp3") {
+        args.push("-b:a", "192k");
+      } else if (to === "aac" || to === "m4a") {
+        args.push("-b:a", "192k");
+      }
+    } else {
+      if (codecs.video !== "copy" && codecs.video !== "none") {
+        args.push("-c:v", codecs.video);
+        if (codecs.video === "libx264") {
+          args.push("-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p");
+        } else if (codecs.video === "libvpx") {
+          args.push("-b:v", "1M");
+        }
+      }
+      if (codecs.audio !== "copy" && codecs.audio !== "none") {
+        args.push("-c:a", codecs.audio);
+      }
     }
 
     args.push("-y", outputName);
