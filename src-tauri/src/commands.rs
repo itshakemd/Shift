@@ -58,16 +58,21 @@ pub fn get_launch_request(state: State<'_, AppState>) -> Option<LaunchConversion
 }
 
 #[tauri::command]
-pub fn read_file_bytes(path: String) -> Response {
-    let bytes = std::fs::read(&path).unwrap_or_default();
-    Response::new(bytes)
+pub fn read_file_bytes(path: String) -> Result<Response, String> {
+    let bytes = std::fs::read(&path).map_err(|e| format!("Failed to read {path}: {e}"))?;
+    Ok(Response::new(bytes))
 }
 
 #[tauri::command]
-pub fn save_converted_file(source_path: String, target_ext: String, data: Vec<u8>) -> String {
+pub fn save_converted_file(
+    source_path: String,
+    target_ext: String,
+    data: Vec<u8>,
+) -> Result<String, String> {
     let out_path = unique_output_path(&source_path, &target_ext);
-    let _ = std::fs::write(&out_path, &data);
-    out_path.to_string_lossy().to_string()
+    std::fs::write(&out_path, &data)
+        .map_err(|e| format!("Failed to write {}: {e}", out_path.display()))?;
+    Ok(out_path.to_string_lossy().to_string())
 }
 
 #[tauri::command]
