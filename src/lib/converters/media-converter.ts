@@ -167,14 +167,16 @@ export async function convertMedia(
       if (codecs.audio !== "copy" && codecs.audio !== "none") {
         args.push("-c:a", codecs.audio);
       }
+      if (to === "mp4" || to === "mov") {
+        args.push("-movflags", "+faststart");
+      }
     }
 
     args.push("-y", outputName);
 
     const exitCode = await ffmpeg.exec(args);
     if (exitCode !== 0) {
-      const tail = logs.slice(-8).join("
-");
+      const tail = logs.slice(-8).join("\n");
       throw new Error(`FFmpeg failed (exit ${exitCode}):\n${tail}`);
     }
 
