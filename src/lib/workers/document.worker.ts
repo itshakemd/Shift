@@ -133,7 +133,23 @@ async function handleMessage(
         [message.file.name]: message.file,
       });
 
+      if (result.stderr.trim()) {
+        return {
+          id: message.id,
+          type: "error",
+          error: result.stderr.trim(),
+        };
+      }
+
       const outputFile = result.files[outName];
+      if (!outputFile) {
+        return {
+          id: message.id,
+          type: "error",
+          error: `No output produced for .${from} to .${to}`,
+        };
+      }
+
       const mediaEntries = Object.entries(result.mediaFiles);
       if (mediaEntries.length > 0) {
         const files: File[] = [new File([outputFile], outName)];
@@ -160,6 +176,14 @@ async function handleMessage(
 
 self.onmessage = async (e: MessageEvent<PandocWorkerRequest>) => {
   const msg = e.data;
-  const res = await handleMessage(msg);
-  self.postMessage(res);
+  try {
+    const res = await handleMessage(msg);
+    self.postMessage(res);
+  } catch (err) {
+    self.postMessage({
+      id: msg.id,
+      type: "error",
+      error: err instanceof Error ? err.message : String(err),
+    } satisfies PandocWorkerResponse);
+  }
 };
