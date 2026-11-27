@@ -54,3 +54,58 @@ pub fn register_shift_context_menu() -> std::io::Result<()> {
 pub fn register_shift_context_menu() -> std::io::Result<()> {
     Ok(())
 }
+
+#[cfg(windows)]
+pub fn register_startup() -> std::io::Result<()> {
+    use winreg::enums::HKEY_CURRENT_USER;
+    use winreg::RegKey;
+
+    let exe_path = std::env::current_exe()?;
+    let exe = exe_path.to_string_lossy();
+    let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+    let (run_key, _) =
+        hkcu.create_subkey("Software\\Microsoft\\Windows\\CurrentVersion\\Run")?;
+    run_key.set_value("Shift", &format!("\"{exe}\""))?;
+    Ok(())
+}
+
+#[cfg(not(windows))]
+pub fn register_startup() -> std::io::Result<()> {
+    Ok(())
+}
+
+#[cfg(windows)]
+pub fn unregister_startup() -> std::io::Result<()> {
+    use winreg::enums::HKEY_CURRENT_USER;
+    use winreg::RegKey;
+
+    let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+    if let Ok(run_key) = hkcu.open_subkey_with_flags(
+        "Software\\Microsoft\\Windows\\CurrentVersion\\Run",
+        winreg::enums::KEY_WRITE,
+    ) {
+        let _ = run_key.delete_value("Shift");
+    }
+    Ok(())
+}
+
+#[cfg(not(windows))]
+pub fn unregister_startup() -> std::io::Result<()> {
+    Ok(())
+}
+
+#[cfg(windows)]
+pub fn is_startup_registered() -> bool {
+    use winreg::enums::HKEY_CURRENT_USER;
+    use winreg::RegKey;
+
+    let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+    hkcu.open_subkey("Software\\Microsoft\\Windows\\CurrentVersion\\Run")
+        .and_then(|k| k.get_value::<String, _>("Shift"))
+        .is_ok()
+}
+
+#[cfg(not(windows))]
+pub fn is_startup_registered() -> bool {
+    false
+}
