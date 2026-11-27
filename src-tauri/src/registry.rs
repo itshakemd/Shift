@@ -56,6 +56,55 @@ pub fn register_shift_context_menu() -> std::io::Result<()> {
 }
 
 #[cfg(windows)]
+pub fn unregister_shift_context_menu() -> std::io::Result<()> {
+    use winreg::enums::HKEY_CURRENT_USER;
+    use winreg::RegKey;
+
+    const ROOT: &str = "Software\\Classes";
+    let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+
+    for (_, extensions, _) in CATEGORIES {
+        for extension in extensions {
+            let _ = hkcu.delete_subkey_all(format!(
+                "{ROOT}\\Shift.ContextMenu.Ext{extension}"
+            ));
+            let _ = hkcu.delete_subkey_all(format!(
+                "{ROOT}\\SystemFileAssociations\\{extension}\\shell\\Shift"
+            ));
+        }
+    }
+    for category in ["Video", "Image", "Audio", "Document", "MIDI", "SoundFont"] {
+        let _ = hkcu.delete_subkey_all(format!(
+            "{ROOT}\\Shift.ContextMenu.Formats.{category}"
+        ));
+    }
+
+    Ok(())
+}
+
+#[cfg(not(windows))]
+pub fn unregister_shift_context_menu() -> std::io::Result<()> {
+    Ok(())
+}
+
+#[cfg(windows)]
+pub fn is_context_menu_registered() -> bool {
+    use winreg::enums::HKEY_CURRENT_USER;
+    use winreg::RegKey;
+
+    let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+    hkcu.open_subkey(
+        "Software\\Classes\\Shift.ContextMenu.Ext.png\\shell\\JPG\\command",
+    )
+    .is_ok()
+}
+
+#[cfg(not(windows))]
+pub fn is_context_menu_registered() -> bool {
+    false
+}
+
+#[cfg(windows)]
 pub fn register_startup() -> std::io::Result<()> {
     use winreg::enums::HKEY_CURRENT_USER;
     use winreg::RegKey;
